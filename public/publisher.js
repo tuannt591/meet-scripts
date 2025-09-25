@@ -51,7 +51,8 @@ export class Publisher {
     this.isPublishing = false;
 
     // Callbacks
-    this.onStatusUpdate = options.onStatusUpdate || ((message) => console.log(message));
+    this.onStatusUpdate =
+      options.onStatusUpdate || (message => console.log(message));
     this.onStreamStart = options.onStreamStart || (() => {});
     this.onStreamStop = options.onStreamStop || (() => {});
 
@@ -64,14 +65,14 @@ export class Publisher {
 
     this.onServerEvent =
       options.onServerEvent ||
-      ((event) => {
+      (event => {
         console.log('Server event:', event);
       });
 
     // Video encoder
     this.videoEncoder = new VideoEncoder({
       output: this.handleVideoChunk.bind(this),
-      error: (e) => this.onStatusUpdate(`Encoder error: ${e.message}`, true),
+      error: e => this.onStatusUpdate(`Encoder error: ${e.message}`, true),
     });
 
     // Initialize
@@ -95,13 +96,15 @@ export class Publisher {
 
   async loadPolyfills() {
     return new Promise((resolve, reject) => {
-      if (document.querySelector('script[src="/polyfills/MSTP_polyfill.min.js"]')) {
+      if (
+        document.querySelector('script[src="./polyfills/MSTP_polyfill.min.js"]')
+      ) {
         resolve();
         return;
       }
 
       const script = document.createElement('script');
-      script.src = '/polyfills/MSTP_polyfill.min.js';
+      script.src = './polyfills/MSTP_polyfill.min.js';
       script.onload = () => resolve();
       script.onerror = () => reject(new Error('Failed to load MSTP polyfill'));
       document.head.appendChild(script);
@@ -114,7 +117,9 @@ export class Publisher {
       await this.ensureWasmLoaded();
 
       // Load Opus audio streamer
-      const opusModule = await import(`/stream_audio/opusStreamer.js?t=${Date.now()}`);
+      const opusModule = await import(
+        `/stream_audio/opusStreamer.js?t=${Date.now()}`
+      );
       this.initAudioRecorder = opusModule.initAudioRecorder;
 
       this.onStatusUpdate('All modules loaded successfully');
@@ -145,7 +150,7 @@ export class Publisher {
         this.wasmInitializing = false;
         console.log('WASM encoder module loaded successfully');
       })
-      .catch((err) => {
+      .catch(err => {
         this.wasmInitializing = false;
         console.error('Failed to load WASM encoder module:', err);
         throw new Error('Failed to load WASM encoder module');
@@ -297,7 +302,11 @@ export class Publisher {
     triggerWorker.postMessage({ frameRate: this.currentConfig.framerate });
 
     const track = this.stream.getVideoTracks()[0];
-    this.videoProcessor = new MediaStreamTrackProcessor(track, triggerWorker, true);
+    this.videoProcessor = new MediaStreamTrackProcessor(
+      track,
+      triggerWorker,
+      true
+    );
     const reader = this.videoProcessor.readable.getReader();
 
     // Configure video encoder
@@ -359,7 +368,10 @@ export class Publisher {
       timeSlice: 100,
     };
 
-    const audioRecorder = await this.initAudioRecorder(audioTrack, audioRecorderOptions);
+    const audioRecorder = await this.initAudioRecorder(
+      audioTrack,
+      audioRecorderOptions
+    );
     audioRecorder.ondataavailable = this.handleOpusAudioChunk.bind(this);
 
     await audioRecorder.start({
@@ -391,13 +403,18 @@ export class Publisher {
       return;
     }
 
-    const packet = this.createPacketWithHeader(chunkData, chunk.timestamp, type);
+    const packet = this.createPacketWithHeader(
+      chunkData,
+      chunk.timestamp,
+      type
+    );
     this.sendOverWebTransportStream(packet);
     this.sequenceNumber++;
   }
 
   handleOpusAudioChunk(typedArray) {
-    if (!this.isChannelOpen || !typedArray || typedArray.byteLength === 0) return;
+    if (!this.isChannelOpen || !typedArray || typedArray.byteLength === 0)
+      return;
 
     try {
       const dataArray = new Uint8Array(typedArray);
@@ -414,7 +431,7 @@ export class Publisher {
           const description = this.createPacketWithHeader(
             dataArray,
             performance.now() * 1000,
-            'audio',
+            'audio'
           );
           this.audioConfig = {
             codec: 'opus',
@@ -438,10 +455,15 @@ export class Publisher {
         }
 
         const timestamp =
-          this.opusBaseTime + Math.floor((this.opusSamplesSent * 1000000) / this.kSampleRate);
+          this.opusBaseTime +
+          Math.floor((this.opusSamplesSent * 1000000) / this.kSampleRate);
 
         if (this.mediaConfigSent) {
-          const packet = this.createPacketWithHeader(dataArray, timestamp, 'audio');
+          const packet = this.createPacketWithHeader(
+            dataArray,
+            timestamp,
+            'audio'
+          );
           this.sendOverWebTransportStream(packet);
         }
       }
@@ -480,7 +502,8 @@ export class Publisher {
     if (safeTimestamp < MIN_TS) safeTimestamp = MIN_TS;
 
     const packet = new Uint8Array(
-      HEADER_SIZE + (data instanceof ArrayBuffer ? data.byteLength : data.length),
+      HEADER_SIZE +
+        (data instanceof ArrayBuffer ? data.byteLength : data.length)
     );
 
     let frameType = 2;
@@ -495,7 +518,10 @@ export class Publisher {
     const view = new DataView(packet.buffer, 0, 4);
     view.setUint32(0, safeTimestamp, false);
 
-    packet.set(data instanceof ArrayBuffer ? new Uint8Array(data) : data, HEADER_SIZE);
+    packet.set(
+      data instanceof ArrayBuffer ? new Uint8Array(data) : data,
+      HEADER_SIZE
+    );
 
     return packet;
   }
@@ -512,8 +538,12 @@ export class Publisher {
 
   trySendMediaConfig() {
     if (!this.mediaConfigSent && this.audioConfig && this.videoConfig) {
-      const aConfigBase64 = this.uint8ArrayToBase64(new Uint8Array(this.audioConfig.description));
-      const vConfigBase64 = this.uint8ArrayToBase64(new Uint8Array(this.videoConfig.description));
+      const aConfigBase64 = this.uint8ArrayToBase64(
+        new Uint8Array(this.audioConfig.description)
+      );
+      const vConfigBase64 = this.uint8ArrayToBase64(
+        new Uint8Array(this.videoConfig.description)
+      );
 
       const config = {
         type: 'DecoderConfigs',
@@ -555,7 +585,10 @@ export class Publisher {
       }
 
       // Stop audio processor
-      if (this.audioProcessor && typeof this.audioProcessor.stop === 'function') {
+      if (
+        this.audioProcessor &&
+        typeof this.audioProcessor.stop === 'function'
+      ) {
         await this.audioProcessor.stop();
         this.audioProcessor = null;
       }
@@ -573,7 +606,7 @@ export class Publisher {
 
       // Stop all tracks
       if (this.stream) {
-        this.stream.getTracks().forEach((track) => track.stop());
+        this.stream.getTracks().forEach(track => track.stop());
         this.stream = null;
       }
 
